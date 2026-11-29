@@ -1,121 +1,104 @@
 package com.ras.console.ui;
 
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.*;
 
-public class DashboardView extends VBox {
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.function.Consumer;
 
-    private final Label activeAgentsVal = new Label("0");
-    private final Label onlineCountVal = new Label("0");
-    private final Label securityVal = new Label("SECURE");
-    private final Label auditVal = new Label("VERIFIED");
-    private final Label cpuVal = new Label("N/A");
-    private final Label memoryVal = new Label("N/A");
+public class DashboardView extends ScrollPane {
+    private final Label agentCount = new Label("—");
+    private final Label connection = new Label("Connecting");
+    private final Label lastRefresh = new Label("Not yet");
+    private final Label dataStatus = new Label("Waiting for the server connection.");
 
-    public DashboardView() {
-        setPadding(new Insets(24));
-        setSpacing(24);
-        setStyle("-fx-background-color: #0f172a;");
+    public DashboardView(Consumer<String> onNavigate) {
+        getStyleClass().add("page-scroll");
+        setFitToWidth(true);
+        setHbarPolicy(ScrollBarPolicy.NEVER);
+        VBox content = new VBox(24);
+        content.getStyleClass().add("workspace-page");
+        Label title = label("System overview", "page-title");
+        Label subtitle = label("Monitor your connection and manage remote agents from one workspace.", "page-description");
 
-        Label pageTitle = new Label("SECURITY OPERATIONS CENTER // SYSTEM TELEMETRY");
-        pageTitle.setStyle("-fx-font-weight: 800; -fx-font-size: 15px; -fx-text-fill: #f8fafc; -fx-letter-spacing: 1.2px; -fx-font-family: 'JetBrains Mono', monospace;");
+        TilePane metrics = new TilePane(16, 16);
+        metrics.setPrefColumns(3);
+        VBox agents = metric("Registered agents", agentCount, "Latest list returned by the server");
+        VBox server = metric("Server connection", connection, "Console to localhost:8090");
+        VBox refreshed = metric("Last updated", lastRefresh, "Local time · refresh to get new data");
+        metrics.getChildren().addAll(agents, server, refreshed);
+        // TilePane wraps naturally; match tile width to the available viewport.
+        viewportBoundsProperty().addListener((obs, old, bounds) -> {
+            double available = Math.max(0, bounds.getWidth() - 48);
+            int columns = available >= 780 ? 3 : available >= 500 ? 2 : 1;
+            double width = Math.max(0, Math.floor((available - (columns - 1) * 16) / columns) - 1);
+            metrics.setPrefTileWidth(width);
+            for (VBox card : new VBox[]{agents, server, refreshed}) card.setPrefWidth(width);
+        });
 
-        // Grid of Telemetry Metric Cards with ample, equal spacing
-        GridPane grid = new GridPane();
-        grid.setHgap(20);
-        grid.setVgap(20);
+        dataStatus.getStyleClass().add("page-description");
+        dataStatus.setWrapText(true);
+        Button manage = new Button("Manage agents");
+        manage.getStyleClass().add("primary-button");
+        manage.setOnAction(event -> onNavigate.accept("CLIENTS"));
+        Button activity = new Button("View activity log");
+        activity.setOnAction(event -> onNavigate.accept("AUDIT"));
+        FlowPane actions = new FlowPane(12, 12, manage, activity);
 
-        grid.add(createMetricCard("ACTIVE AGENTS", activeAgentsVal, "#38bdf8", "CONNECTED NODES"), 0, 0);
-        grid.add(createMetricCard("ONLINE SESSIONS", onlineCountVal, "#10b981", "LIVE RPC SESSIONS"), 1, 0);
-        grid.add(createMetricCard("SECURITY ENGINE", securityVal, "#10b981", "mTLS + RBAC ACTIVE"), 2, 0);
-
-        grid.add(createMetricCard("HASH-CHAIN INTEGRITY", auditVal, "#818cf8", "SHA-256 LOGS"), 0, 1);
-        grid.add(createMetricCard("CPU USAGE", cpuVal, "#6b7280", "UNEXPOSED BACKEND"), 1, 1);
-        grid.add(createMetricCard("MEMORY LOAD", memoryVal, "#6b7280", "UNEXPOSED BACKEND"), 2, 1);
-
-        for (int i = 0; i < 3; i++) {
-            ColumnConstraints col = new ColumnConstraints();
-            col.setPercentWidth(33.33);
-            grid.getColumnConstraints().add(col);
-        }
-
-        // System Architecture Panel (Clean, surface color #1e293b, subtle border #334155)
-        VBox sysOverview = new VBox(16);
-        sysOverview.setPadding(new Insets(20));
-        sysOverview.setStyle("""
-            -fx-background-color: #1e293b;
-            -fx-border-color: #334155;
-            -fx-border-radius: 8px;
-            -fx-background-radius: 8px;
-            """);
-
-        Label sysTitle = new Label("SYSTEM SECURITY ARCHITECTURE & CAPABILITIES");
-        sysTitle.setStyle("-fx-text-fill: #f8fafc; -fx-font-weight: bold; -fx-font-size: 12px; -fx-letter-spacing: 1px; -fx-font-family: 'JetBrains Mono', monospace;");
-        sysOverview.getChildren().add(sysTitle);
-
-        // Invisible Grid for perfectly aligned "Label: Description" pairs
-        GridPane detailsGrid = new GridPane();
-        detailsGrid.setHgap(16);
-        detailsGrid.setVgap(12);
-
-        ColumnConstraints labelCol = new ColumnConstraints();
-        labelCol.setMinWidth(260);
-        labelCol.setMaxWidth(260);
-
-        ColumnConstraints descCol = new ColumnConstraints();
-        descCol.setHgrow(Priority.ALWAYS);
-
-        detailsGrid.getColumnConstraints().addAll(labelCol, descCol);
-
-        addDetailGridRow(detailsGrid, 0, "PROTOCOL ENGINE", "12-Byte Custom Binary Packet Header (Opcode + Length + Payload)");
-        addDetailGridRow(detailsGrid, 1, "CONCURRENCY ARCHITECTURE", "Java 24 Virtual Threads Per Task Executor");
-        addDetailGridRow(detailsGrid, 2, "SECURITY & AUTHENTICATION", "Role-Based Access Control (RBAC) + Session Tokens");
-        addDetailGridRow(detailsGrid, 3, "AUDIT LOG ENGINE", "SHA-256 Tamper-Evident Hash-Chain Verification Engine");
-        addDetailGridRow(detailsGrid, 4, "SCREEN STREAMING", "64x64 Delta Tile Change Detection & JPEG Compression");
-
-        sysOverview.getChildren().add(detailsGrid);
-
-        getChildren().addAll(pageTitle, grid, sysOverview);
+        VBox checks = new VBox(16,
+                label("Monitoring availability", "section-title"),
+                label("Only reported data appears as a measured status.", "page-description"),
+                availability("Security verification", "Not checked", "This overview does not run security checks."),
+                availability("Audit integrity", "Not checked", "No hash-chain verification result has been received."),
+                availability("CPU and memory", "Unavailable", "Resource telemetry is not provided to this overview."));
+        checks.getStyleClass().add("surface-panel");
+        content.getChildren().addAll(new VBox(8, title, subtitle), metrics, dataStatus, actions, checks);
+        setContent(content);
     }
 
-    private VBox createMetricCard(String title, Label valueLabel, String colorHex, String subtext) {
-        VBox card = new VBox(10);
-        card.setPadding(new Insets(20));
-        card.setStyle("""
-            -fx-background-color: #1e293b;
-            -fx-border-color: %s #334155 #334155 #334155;
-            -fx-border-width: 2px 1px 1px 1px;
-            -fx-border-radius: 8px;
-            -fx-background-radius: 8px;
-            """.formatted(colorHex));
-
-        Label t = new Label(title);
-        t.setStyle("-fx-text-fill: #94a3b8; -fx-font-weight: bold; -fx-font-size: 11px; -fx-font-family: " + CyberpunkTheme.FONT_MONO + ";");
-
-        valueLabel.setStyle("-fx-text-fill: " + colorHex + "; -fx-font-weight: 800; -fx-font-size: 26px; -fx-font-family: " + CyberpunkTheme.FONT_MONO + ";");
-
-        Label sub = new Label(subtext);
-        sub.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: " + CyberpunkTheme.FONT_MONO + ";");
-
-        card.getChildren().addAll(t, valueLabel, sub);
+    private VBox metric(String title, Label value, String description) {
+        value.getStyleClass().add("metric-value");
+        value.setMinWidth(0);
+        VBox card = new VBox(12, label(title, "metric-title"), value, label(description, "page-description"));
+        card.getStyleClass().add("metric-card");
+        card.setMinWidth(0);
+        card.setMaxWidth(Double.MAX_VALUE);
         return card;
     }
 
-    private void addDetailGridRow(GridPane grid, int row, String labelText, String descText) {
-        Label l = new Label("• " + labelText);
-        l.setStyle("-fx-text-fill: #38bdf8; -fx-font-weight: bold; -fx-font-size: 11px; -fx-font-family: " + CyberpunkTheme.FONT_MONO + ";");
-
-        Label d = new Label(descText);
-        d.setStyle("-fx-text-fill: #f8fafc; -fx-font-size: 12px; -fx-font-family: " + CyberpunkTheme.FONT_MONO + ";");
-
-        grid.add(l, 0, row);
-        grid.add(d, 1, row);
+    private VBox availability(String title, String status, String description) {
+        FlowPane row = new FlowPane(12, 8, label(title, "section-label"), label(status, "status-badge"));
+        VBox item = new VBox(6, row, label(description, "page-description"));
+        item.getStyleClass().add("availability-row");
+        return item;
     }
 
-    public void updateMetrics(int activeClients) {
-        activeAgentsVal.setText(String.valueOf(activeClients));
-        onlineCountVal.setText(String.valueOf(activeClients));
+    private Label label(String text, String style) {
+        Label label = new Label(text);
+        label.getStyleClass().add(style);
+        label.setWrapText(true);
+        return label;
+    }
+
+    public void updateMetrics(int count) {
+        agentCount.setText(String.valueOf(count));
+        lastRefresh.setText(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+        dataStatus.setText(count == 0 ? "No agents registered. Start an agent, then refresh the list."
+                : "Agent list updated. Open Manage agents to inspect session states.");
+    }
+
+    public void updateServerStatus(boolean connected) {
+        connection.setText(connected ? "Connected" : "Disconnected");
+        if (!connected) {
+            agentCount.setText("—");
+            dataStatus.setText("Server unavailable. Previously loaded information may be out of date.");
+        }
+    }
+
+    public void showRefreshError() {
+        dataStatus.setText("Could not refresh agents. Previously loaded information may be out of date.");
     }
 }

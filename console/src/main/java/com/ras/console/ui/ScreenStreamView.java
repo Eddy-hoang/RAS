@@ -155,6 +155,9 @@ public class ScreenStreamView extends VBox {
                             int h = tileImg.getHeight();
                             int[] rgbArray = new int[w * h];
                             tileImg.getRGB(0, 0, w, h, rgbArray, 0, w);
+                            for (int i = 0; i < rgbArray.length; i++) {
+                                rgbArray[i] |= 0xFF000000; // Force 100% Opaque Alpha
+                            }
                             gc.getPixelWriter().setPixels(
                                     tile.getX(), tile.getY(), w, h,
                                     PixelFormat.getIntArgbInstance(), rgbArray, 0, w

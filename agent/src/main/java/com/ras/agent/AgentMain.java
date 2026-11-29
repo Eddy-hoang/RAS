@@ -18,6 +18,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 
+//quản trị mạng lan
 public class AgentMain {
     private static final Logger log = LoggerFactory.getLogger(AgentMain.class);
     public static final String DEFAULT_SERVER_HOST = "localhost";

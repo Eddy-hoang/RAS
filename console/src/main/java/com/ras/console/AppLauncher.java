@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class AppLauncher extends Application {
 
@@ -42,12 +43,15 @@ public class AppLauncher extends Application {
 
     private Socket consoleSocket;
     private InputStream consoleIn;
-    private OutputStream consoleOut;
+    private volatile OutputStream consoleOut;
     private final BlockingQueue<Frame> rpcResponseQueue = new LinkedBlockingQueue<>();
+    private final AtomicBoolean fetchingClients = new AtomicBoolean();
 
     @Override
     public void start(Stage primaryStage) {
-        primaryStage.setTitle("RAS // SECURE REMOTE ADMINISTRATION PLATFORM [SOC COMMAND CENTER]");
+        primaryStage.setTitle("RAS — Remote Administration");
+        primaryStage.setMinWidth(850);
+        primaryStage.setMinHeight(600);
 
         try {
             InputStream iconStream = getClass().getResourceAsStream("/images/logo.png");
@@ -63,7 +67,7 @@ public class AppLauncher extends Application {
         root.setTop(headerView);
 
         // 2. Workspace Views (instantiated before sidebar navigation callback)
-        dashboardView = new DashboardView();
+        dashboardView = new DashboardView(key -> sidebarView.setActiveNav(key));
         clientManagerView = new ClientManagerView(this::fetchOnlineClients);
         processManagerView = new ProcessManagerView(this::fetchProcesses, this::killProcess);
         fileExplorerView = new FileExplorerView(this::fetchFiles);
@@ -109,8 +113,9 @@ public class AppLauncher extends Application {
         screenStreamView.setVisible(key.equals("SCREEN"));
         terminalView.setVisible(key.equals("TERMINAL"));
         auditLogView.setVisible(key.equals("AUDIT"));
+        contentArea.getChildren().forEach(view -> view.setManaged(view.isVisible()));
 
-        if (key.equals("DASHBOARD") || key.equals("CLIENTS")) {
+        if (consoleOut != null && (key.equals("DASHBOARD") || key.equals("CLIENTS"))) {
             fetchOnlineClients();
         }
     }
@@ -134,6 +139,7 @@ public class AppLauncher extends Application {
 
                 Platform.runLater(() -> {
                     headerView.updateServerStatus(true, "127.0.0.1:8090");
+                    dashboardView.updateServerStatus(true);
                     appendAudit("Connected to RAS Server at localhost:8090");
                 });
 
@@ -145,6 +151,8 @@ public class AppLauncher extends Application {
             } catch (Exception e) {
                 Platform.runLater(() -> {
                     headerView.updateServerStatus(false, null);
+                    dashboardView.updateServerStatus(false);
+                    clientManagerView.showError("Cannot connect to localhost:8090. Start the server and reopen the console.");
                     appendAudit("Failed to connect to Server: " + e.getMessage());
                 });
             }
@@ -170,7 +178,14 @@ public class AppLauncher extends Application {
                     }
                 }
             } catch (Exception e) {
-                Platform.runLater(() -> appendAudit("Socket reader terminated: " + e.getMessage()));
+                consoleOut = null;
+                Platform.runLater(() -> {
+                    headerView.updateServerStatus(false, null);
+                    headerView.setLoading(false);
+                    dashboardView.updateServerStatus(false);
+                    clientManagerView.showError("Server disconnected. Reopen the console after restoring the server.");
+                    appendAudit("Socket reader terminated: " + e.getMessage());
+                });
             }
         }, "ConsoleSocketReader").start();
     }
@@ -180,13 +195,29 @@ public class AppLauncher extends Application {
     }
 
     private void fetchOnlineClients() {
-        if (consoleOut == null) return;
+        if (consoleOut == null) {
+            Platform.runLater(() -> clientManagerView.showError("Server unavailable. Start the server and reopen the console."));
+            return;
+        }
+        if (!fetchingClients.compareAndSet(false, true)) return;
+        Platform.runLater(() -> {
+            clientManagerView.setLoading(true);
+            headerView.setLoading(true);
+        });
         new Thread(() -> {
             try {
                 Frame req = new Frame(FrameType.CONTROL, CommandType.SYSTEM_INFO_REQUEST, new byte[0]);
                 sendFrame(req);
-                Frame res = readNextResponseFrame();
-
+                Frame res = rpcResponseQueue.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+                if (res == null) {
+                    // Responses have no request ID: disconnect rather than reuse a late response on retry.
+                    consoleOut = null;
+                    consoleSocket.close();
+                    throw new java.util.concurrent.TimeoutException("Agent list request timed out.");
+                }
+                if (res.getCommandType() != CommandType.SYSTEM_INFO_RESPONSE || res.getPayloadLength() == 0) {
+                    throw new IllegalStateException("Server did not return an agent list.");
+                }
                 if (res.getPayloadLength() > 0) {
                     List<Map<String, Object>> list = JsonCodec.fromJson(res.getPayload(), List.class);
                     List<String> clientIds = list.stream()
@@ -205,7 +236,19 @@ public class AppLauncher extends Application {
                     });
                 }
             } catch (Exception e) {
-                Platform.runLater(() -> appendAudit("Error fetching clients: " + e.getMessage()));
+                Platform.runLater(() -> {
+                    clientManagerView.showError(consoleOut == null
+                            ? "Server unavailable. Restore the server and reopen the console."
+                            : "Could not refresh agents. Try again.");
+                    dashboardView.showRefreshError();
+                    appendAudit("Error fetching clients: " + e.getMessage());
+                });
+            } finally {
+                Platform.runLater(() -> {
+                    fetchingClients.set(false);
+                    clientManagerView.setLoading(false);
+                    headerView.setLoading(false);
+                });
             }
         }).start();
     }

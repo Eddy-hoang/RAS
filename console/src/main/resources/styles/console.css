@@ -1,0 +1,262 @@
+/* JavaFX looked-up colors resolve through the scene graph. */
+.root {
+    /* Primitives */
+    ras-palette-slate-900: #0f172a;
+    ras-palette-slate-800: #1e293b;
+    ras-palette-slate-700: #334155;
+    ras-palette-slate-600: #475569;
+    ras-palette-slate-400: #94a3b8;
+    ras-palette-slate-50: #f8fafc;
+    ras-palette-slate-850: #172033;
+    ras-palette-slate-875: #111c30;
+    ras-palette-slate-750: #263449;
+    ras-palette-slate-350: #a8b8cc;
+    ras-palette-slate-300: #cbd5e1;
+    ras-palette-slate-200: #e2e8f0;
+    ras-palette-sky-400: #38bdf8;
+    ras-palette-sky-300: #7dd3fc;
+    ras-palette-sky-600: #0284c7;
+    ras-palette-sky-700: #0369a1;
+    ras-palette-blue-slate: #203b52;
+    ras-palette-sky-200: #bae6fd;
+    ras-palette-white: #ffffff;
+    ras-palette-red-500: #ef4444;
+    ras-palette-emerald-500: #10b981;
+    ras-palette-emerald-300: #6ee7b7;
+    ras-palette-amber-300: #fcd34d;
+    ras-palette-rose-300: #fda4af;
+    ras-palette-sky-400-alpha-20: rgba(56, 189, 248, 0.2);
+    ras-palette-red-500-alpha-10: rgba(239, 68, 68, 0.1);
+    ras-palette-red-500-alpha-30: rgba(239, 68, 68, 0.3);
+
+    /* Semantic roles */
+    ras-color-canvas: ras-palette-slate-900;
+    ras-color-surface: ras-palette-slate-800;
+    ras-color-border: ras-palette-slate-700;
+    ras-color-surface-pressed: ras-palette-slate-600;
+    ras-color-text-muted: ras-palette-slate-400;
+    ras-color-text: ras-palette-slate-50;
+    ras-color-surface-alternate: ras-palette-slate-850;
+    ras-color-shell: ras-palette-slate-875;
+    ras-color-surface-raised: ras-palette-slate-750;
+    ras-color-text-secondary: ras-palette-slate-350;
+    ras-color-text-subtle: ras-palette-slate-300;
+    ras-color-text-content: ras-palette-slate-200;
+    ras-color-accent: ras-palette-sky-400;
+    ras-color-accent-light: ras-palette-sky-300;
+    ras-color-primary: ras-palette-sky-600;
+    ras-color-primary-hover: ras-palette-sky-700;
+    ras-color-selection: ras-palette-blue-slate;
+    ras-color-text-selection: ras-palette-sky-200;
+    ras-color-text-on-action: ras-palette-white;
+    ras-color-danger: ras-palette-red-500;
+    ras-color-text-terminal: ras-palette-emerald-500;
+    ras-color-text-success: ras-palette-emerald-300;
+    ras-color-text-warning: ras-palette-amber-300;
+    ras-color-text-error: ras-palette-rose-300;
+    ras-color-focus-glow: ras-palette-sky-400-alpha-20;
+    ras-color-danger-surface: ras-palette-red-500-alpha-10;
+    ras-color-danger-border: ras-palette-red-500-alpha-30;
+
+    /* Component colors */
+    ras-primary-button-bg: ras-color-primary;
+    ras-primary-button-bg-hover: ras-color-primary-hover;
+    ras-action-button-text: ras-color-text-on-action;
+    ras-danger-button-bg: ras-color-danger-surface;
+    ras-danger-button-border: ras-color-danger-border;
+    ras-danger-button-accent: ras-color-danger;
+    ras-nav-button-bg-active: ras-color-selection;
+    ras-nav-button-text-active: ras-color-text-selection;
+    ras-card-bg: ras-color-surface;
+    ras-card-border: ras-color-border;
+    ras-badge-bg: ras-color-surface-raised;
+    ras-badge-text: ras-color-text-subtle;
+}
+
+.root {
+    -fx-background-color: ras-color-canvas;
+}
+
+/* ScrollPanes */
+.scroll-pane {
+    -fx-background-color: ras-color-canvas;
+    -fx-background: ras-color-canvas;
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+.scroll-pane > .viewport {
+    -fx-background-color: ras-color-canvas;
+}
+
+/* ScrollBars */
+.scroll-bar:vertical, .scroll-bar:horizontal {
+    -fx-background-color: ras-color-canvas;
+}
+.scroll-bar:vertical .thumb, .scroll-bar:horizontal .thumb {
+    -fx-background-color: ras-color-border;
+    -fx-background-radius: 4px;
+}
+.scroll-bar:vertical .thumb:hover, .scroll-bar:horizontal .thumb:hover {
+    -fx-background-color: ras-color-surface-pressed;
+}
+
+/* TableViews */
+.table-view {
+    -fx-background-color: ras-color-surface;
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-table-cell-border-color: ras-color-surface;
+    -fx-padding: 0px;
+}
+.table-view .column-header-background {
+    -fx-background-color: ras-color-canvas;
+    -fx-border-color: transparent transparent ras-color-border transparent;
+}
+.table-view .column-header {
+    -fx-background-color: ras-color-canvas;
+    -fx-text-fill: ras-color-text-muted;
+    -fx-font-weight: bold;
+    -fx-font-size: 11px;
+    -fx-font-family: 'Consolas';
+    -fx-padding: 10px 14px;
+}
+.table-row-cell {
+    -fx-background-color: ras-color-surface;
+    -fx-text-fill: ras-color-text;
+    -fx-padding: 6px 8px;
+}
+.table-row-cell:odd {
+    -fx-background-color: ras-color-surface-alternate;
+}
+.table-row-cell:hover {
+    -fx-background-color: ras-color-border;
+    -fx-text-fill: ras-color-text;
+}
+.table-row-cell:selected {
+    -fx-background-color: ras-color-surface-pressed;
+    -fx-text-fill: ras-color-accent;
+}
+
+/* Form Controls */
+.text-field {
+    -fx-background-color: ras-color-surface;
+    -fx-text-fill: ras-color-text;
+    -fx-prompt-text-fill: ras-color-text-muted;
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-padding: 8px 14px;
+    -fx-font-size: 13px;
+}
+.text-field:focused {
+    -fx-border-color: ras-color-accent;
+    -fx-effect: dropshadow(three-pass-box, ras-color-focus-glow, 4, 0, 0, 0);
+}
+
+.text-area {
+    -fx-background-color: ras-color-canvas;
+    -fx-text-fill: ras-color-text-terminal;
+    -fx-font-family: 'Consolas';
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+.text-area .content {
+    -fx-background-color: ras-color-canvas;
+}
+
+/* Buttons */
+.button {
+    -fx-background-color: ras-color-surface;
+    -fx-text-fill: ras-color-text;
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-weight: 600;
+    -fx-font-size: 12px;
+    -fx-padding: 8px 16px;
+    -fx-cursor: hand;
+}
+.button:hover {
+    -fx-background-color: ras-color-border;
+    -fx-border-color: ras-color-surface-pressed;
+    -fx-text-fill: ras-color-text;
+}
+.primary-button {
+    -fx-background-color: ras-primary-button-bg;
+    -fx-text-fill: ras-action-button-text;
+    -fx-border-color: ras-primary-button-bg;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-weight: 600;
+}
+.primary-button:hover {
+    -fx-background-color: ras-primary-button-bg-hover;
+    -fx-border-color: ras-primary-button-bg-hover;
+}
+.danger-button {
+    -fx-background-color: ras-danger-button-bg;
+    -fx-text-fill: ras-danger-button-accent;
+    -fx-border-color: ras-danger-button-border;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-weight: 600;
+}
+.danger-button:hover {
+    -fx-background-color: ras-danger-button-accent;
+    -fx-text-fill: ras-action-button-text;
+}
+
+/* Shared workspace styles: JavaFX CSS, no web-only properties. */
+.root {
+    -fx-font-family: 'Segoe UI';
+    -fx-font-size: 13px;
+    -fx-accent: ras-color-accent;
+    -fx-focus-color: ras-color-accent;
+    -fx-faint-focus-color: transparent;
+}
+.label { -fx-text-fill: ras-color-text; }
+.workspace-page { -fx-padding: 28 24; -fx-background-color: ras-color-canvas; }
+.page-scroll { -fx-border-width: 0; -fx-padding: 0; -fx-background-insets: 0; }
+.page-title { -fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: ras-color-text; }
+.page-description { -fx-font-size: 13px; -fx-text-fill: ras-color-text-secondary; }
+.section-title { -fx-font-size: 17px; -fx-font-weight: bold; }
+.section-label { -fx-font-size: 14px; -fx-font-weight: bold; }
+.metric-card, .surface-panel {
+    -fx-padding: 22;
+    -fx-background-color: ras-card-bg;
+    -fx-border-color: ras-card-border;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+.metric-title { -fx-font-size: 13px; -fx-text-fill: ras-color-text-subtle; }
+.metric-value { -fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: ras-color-accent-light; }
+.availability-row { -fx-padding: 12 0 0 0; -fx-border-color: ras-color-border transparent transparent transparent; }
+.status-badge {
+    -fx-background-color: ras-badge-bg;
+    -fx-background-radius: 5;
+    -fx-padding: 4 9;
+    -fx-font-size: 12px;
+    -fx-text-fill: ras-badge-text;
+}
+.app-header { -fx-padding: 14 24; -fx-background-color: ras-color-shell; -fx-border-color: transparent transparent ras-color-border transparent; }
+.brand-title { -fx-font-size: 17px; -fx-font-weight: bold; }
+.sidebar { -fx-padding: 24 12 20 12; -fx-background-color: ras-color-shell; -fx-border-color: transparent ras-color-border transparent transparent; }
+.nav-heading { -fx-padding: 0 12 16 12; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: ras-color-text-muted; }
+.sidebar-footer { -fx-padding: 16 10 0 10; -fx-font-size: 12px; -fx-text-fill: ras-color-text-muted; }
+.nav-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: ras-color-text-secondary; -fx-padding: 12; -fx-font-size: 14px; }
+.nav-button:hover { -fx-background-color: ras-color-surface; -fx-border-color: transparent; }
+.nav-button:active { -fx-background-color: ras-nav-button-bg-active; -fx-text-fill: ras-nav-button-text-active; -fx-font-weight: bold; -fx-border-color: transparent transparent transparent ras-color-accent; }
+.button { -fx-font-size: 13px; -fx-padding: 9 16; }
+.button:focused, .nav-button:focused { -fx-border-color: ras-color-accent-light; -fx-border-width: 1; }
+.button:pressed { -fx-opacity: 0.8; }
+.button:disabled { -fx-opacity: 0.5; }
+.table-view .column-header .label { -fx-text-fill: ras-color-text-subtle; }
+.table-view .table-cell { -fx-text-fill: ras-color-text-content; }
+.agent-table .column-header { -fx-font-family: 'Segoe UI'; -fx-font-size: 13px; }
+.agent-table .table-cell { -fx-font-family: 'Consolas'; -fx-font-size: 13px; -fx-padding: 12 14; }
+.state-active, .agent-table .table-cell.state-active { -fx-text-fill: ras-color-text-success; }
+.state-warning, .agent-table .table-cell.state-warning { -fx-text-fill: ras-color-text-warning; }
+.state-closed, .error-text, .agent-table .table-cell.state-closed { -fx-text-fill: ras-color-text-error; }
