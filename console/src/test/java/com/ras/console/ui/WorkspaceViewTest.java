@@ -138,6 +138,33 @@ class WorkspaceViewTest {
         });
     }
 
+    @Test
+    void historyShowsSelectedRecordAndClearsPreviousResults() throws Exception {
+        onFxThread(() -> {
+            HistoryView history = new HistoryView();
+            SidebarView sidebar = new SidebarView(key -> {});
+            sidebar.setActiveNav("HISTORY");
+            BorderPane root = new BorderPane(history, new HeaderView(() -> {}), null, null, sidebar);
+            Scene scene = new Scene(root, 1200, 750);
+            CyberpunkTheme.applyTheme(scene);
+            history.showEvents(new com.ras.common.dto.History.Event[] {
+                new com.ras.common.dto.History.Event(3, 1788477000000L, "lab-01", "Application", "idea64.exe", "Shared", 120000),
+                new com.ras.common.dto.History.Event(2, 1788476900000L, "lab-01", "Console", "PROCESS_LIST_REQUEST", "Forwarded", 4),
+                new com.ras.common.dto.History.Event(1, 1788476800000L, "lab-01", "Connection", "Connected", "192.0.2.10", 0)
+            }, true);
+            root.applyCss();
+            root.layout();
+            Label detail = (Label) history.lookup(".history-detail");
+            assertTrue(detail.getText().contains("idea64.exe"));
+            snapshot(root, "history");
+            root.resize(850, 600);
+            root.layout();
+            snapshot(root, "history-compact");
+            history.showEvents(new com.ras.common.dto.History.Event[0], true);
+            assertFalse(detail.getText().contains("idea64.exe"));
+        });
+    }
+
     private void snapshot(BorderPane root, String name) {
         if (!Boolean.getBoolean("ras.ui.snapshots")) return;
         try {

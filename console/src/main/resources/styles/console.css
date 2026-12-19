@@ -1,24 +1,24 @@
 /* JavaFX looked-up colors resolve through the scene graph. */
 .root {
     /* Primitives */
-    ras-palette-slate-900: #0f172a;
-    ras-palette-slate-800: #1e293b;
+    ras-palette-slate-900: #10191e;
+    ras-palette-slate-800: #1b2a31;
     ras-palette-slate-700: #334155;
     ras-palette-slate-600: #475569;
     ras-palette-slate-400: #94a3b8;
     ras-palette-slate-50: #f8fafc;
-    ras-palette-slate-850: #172033;
-    ras-palette-slate-875: #111c30;
+    ras-palette-slate-850: #18252c;
+    ras-palette-slate-875: #121f25;
     ras-palette-slate-750: #263449;
     ras-palette-slate-350: #a8b8cc;
     ras-palette-slate-300: #cbd5e1;
     ras-palette-slate-200: #e2e8f0;
-    ras-palette-sky-400: #38bdf8;
-    ras-palette-sky-300: #7dd3fc;
-    ras-palette-sky-600: #0284c7;
-    ras-palette-sky-700: #0369a1;
-    ras-palette-blue-slate: #203b52;
-    ras-palette-sky-200: #bae6fd;
+    ras-palette-sky-400: #59d7bb;
+    ras-palette-sky-300: #94ebd3;
+    ras-palette-sky-600: #10735f;
+    ras-palette-sky-700: #095d50;
+    ras-palette-blue-slate: #1c403e;
+    ras-palette-sky-200: #abf4df;
     ras-palette-white: #ffffff;
     ras-palette-red-500: #ef4444;
     ras-palette-emerald-500: #10b981;
@@ -246,7 +246,7 @@
 .sidebar { -fx-padding: 24 12 20 12; -fx-background-color: ras-color-shell; -fx-border-color: transparent ras-color-border transparent transparent; }
 .nav-heading { -fx-padding: 0 12 16 12; -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: ras-color-text-muted; }
 .sidebar-footer { -fx-padding: 16 10 0 10; -fx-font-size: 12px; -fx-text-fill: ras-color-text-muted; }
-.nav-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: ras-color-text-secondary; -fx-padding: 12; -fx-font-size: 14px; }
+.nav-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: ras-color-text-secondary; -fx-padding: 9 12; -fx-font-size: 14px; }
 .nav-button:hover { -fx-background-color: ras-color-surface; -fx-border-color: transparent; }
 .nav-button:active { -fx-background-color: ras-nav-button-bg-active; -fx-text-fill: ras-nav-button-text-active; -fx-font-weight: bold; -fx-border-color: transparent transparent transparent ras-color-accent; }
 .button { -fx-font-size: 13px; -fx-padding: 9 16; }
@@ -260,3 +260,17 @@
 .state-active, .agent-table .table-cell.state-active { -fx-text-fill: ras-color-text-success; }
 .state-warning, .agent-table .table-cell.state-warning { -fx-text-fill: ras-color-text-warning; }
 .state-closed, .error-text, .agent-table .table-cell.state-closed { -fx-text-fill: ras-color-text-error; }
+
+.history .combo-box, .history .date-picker {
+    -fx-background-color: ras-color-surface;
+    -fx-border-color: ras-color-border;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+.history .combo-box > .list-cell { -fx-text-fill: ras-color-text; }
+.history .combo-box .arrow, .history .date-picker .arrow { -fx-background-color: ras-color-accent; }
+.history .date-picker .arrow-button { -fx-background-color: transparent; }
+.history .combo-box, .history .date-picker, .history .text-field { -fx-pref-height: 38; }
+.history .table-row-cell:selected { -fx-background-color: ras-color-selection; }
+.history .column-header { -fx-font-family: "Segoe UI"; -fx-padding: 10 5; }
+.history-detail { -fx-font-size: 14px; -fx-text-fill: ras-color-accent-light; }

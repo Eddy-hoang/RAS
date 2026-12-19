@@ -21,7 +21,10 @@ public class AuditLogger {
     private final ExecutorService asyncWriter = Executors.newSingleThreadExecutor();
     private String lastHash = "GENESIS_HASH_00000000000000000000000000000000000000000000000000000000";
 
-    public AuditLogger(String auditFilePathStr) {
+    private final com.ras.server.HistoryStore history;
+
+    public AuditLogger(String auditFilePathStr, com.ras.server.HistoryStore history) {
+        this.history = history;
         this.auditFilePath = Paths.get(auditFilePathStr).toAbsolutePath();
         try {
             if (auditFilePath.getParent() != null) {
@@ -58,10 +61,12 @@ public class AuditLogger {
             } catch (IOException e) {
                 log.error("Failed to write audit entry to file", e);
             }
+            history.record(entry.getTimestamp(), clientId, "Console", action,
+                    "Relayed".equals(target) ? "Forwarded" : status, durationMs);
         });
     }
 
     public void shutdown() {
-        asyncWriter.shutdown();
+        asyncWriter.close();
     }
 }

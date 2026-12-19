@@ -57,22 +57,27 @@ public class AgentMain {
             // Send initial Handshake HELLO frame
             Frame helloFrame = new Frame(FrameType.CONTROL, CommandType.SESSION_HELLO, clientId.getBytes());
             FrameCodec.writeFrame(out, helloFrame);
+            if (!java.awt.GraphicsEnvironment.isHeadless()) {
+                javax.swing.SwingUtilities.invokeLater(() -> UsageWindow.open(socket, out));
+            }
 
             // Keep-alive Event Loop: Read incoming frames from Server & dispatch to CommandHandler
-            while (!socket.isClosed()) {
-                Frame requestFrame = FrameCodec.readFrame(in);
-                log.debug("Agent received frame: {}", requestFrame);
+            try (socket) {
+                while (!socket.isClosed()) {
+                    Frame requestFrame = FrameCodec.readFrame(in);
+                    log.debug("Agent received frame: {}", requestFrame);
 
-                if (requestFrame.getFrameType() == FrameType.HEARTBEAT && requestFrame.getCommandType() == CommandType.HEARTBEAT_PING) {
-                    Frame pongFrame = new Frame(FrameType.HEARTBEAT, CommandType.HEARTBEAT_PONG, new byte[0]);
-                    synchronized (out) {
-                        FrameCodec.writeFrame(out, pongFrame);
-                    }
-                } else {
-                    Frame responseFrame = commandHandler.handleCommand(requestFrame, out);
-                    if (responseFrame != null) {
+                    if (requestFrame.getFrameType() == FrameType.HEARTBEAT && requestFrame.getCommandType() == CommandType.HEARTBEAT_PING) {
+                        Frame pongFrame = new Frame(FrameType.HEARTBEAT, CommandType.HEARTBEAT_PONG, new byte[0]);
                         synchronized (out) {
-                            FrameCodec.writeFrame(out, responseFrame);
+                            FrameCodec.writeFrame(out, pongFrame);
+                        }
+                    } else {
+                        Frame responseFrame = commandHandler.handleCommand(requestFrame, out);
+                        if (responseFrame != null) {
+                            synchronized (out) {
+                                FrameCodec.writeFrame(out, responseFrame);
+                            }
                         }
                     }
                 }

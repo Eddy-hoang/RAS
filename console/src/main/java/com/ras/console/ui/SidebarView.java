@@ -34,6 +34,7 @@ public class SidebarView extends VBox {
         addNavButton("SCREEN", "Screen stream");
         addNavButton("TERMINAL", "Terminal");
         addNavButton("AUDIT", "Activity log");
+        addNavButton("HISTORY", "History");
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
         Label footer = new Label("Remote Administration\nv1.0-SNAPSHOT");

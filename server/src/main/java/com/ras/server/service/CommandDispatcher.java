@@ -72,6 +72,8 @@ public class CommandDispatcher {
                 auditLogger.log(callerId, targetAgent.getClientId(), senderSession.getSessionToken(), cmdType.name(), "Relayed", "SUCCESS", System.currentTimeMillis() - startTime);
             } catch (IOException e) {
                 log.error("Failed to forward request to Agent [{}]", targetAgent.getClientId(), e);
+                auditLogger.log(callerId, targetAgent.getClientId(), senderSession.getSessionToken(),
+                        cmdType.name(), "Forward", "FAILED", System.currentTimeMillis() - startTime);
                 sendFrameQuietly(senderSession, createErrorFrame(ErrorCode.COMMAND_EXECUTION_FAILED, "Failed forwarding to Agent: " + e.getMessage()));
             }
         } else if (senderSession != null && senderSession.getClientType() == AgentSession.ClientType.AGENT) {

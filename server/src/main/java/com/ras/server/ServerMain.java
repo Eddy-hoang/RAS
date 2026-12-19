@@ -17,12 +17,15 @@ public class ServerMain {
         log.info("Starting SRAP Server (Secure Remote Administration Platform)...");
         try {
             SessionManager sessionManager = new SessionManager();
-            AuditLogger auditLogger = new AuditLogger("logs/audit.log");
+            String dbUrl = System.getenv("RAS_DB_URL");
+            if (dbUrl == null) log.warn("History disabled. Set RAS_DB_URL to enable PostgreSQL.");
+            HistoryStore history = new HistoryStore(dbUrl);
+            AuditLogger auditLogger = new AuditLogger("logs/audit.log", history);
             ScreenRelayService screenRelayService = new ScreenRelayService();
             CommandDispatcher commandDispatcher = new CommandDispatcher(sessionManager, auditLogger, screenRelayService);
             HeartbeatService heartbeatService = new HeartbeatService(sessionManager, 15000);
 
-            ServerListener listener = new ServerListener(DEFAULT_PORT, sessionManager, commandDispatcher);
+            ServerListener listener = new ServerListener(DEFAULT_PORT, sessionManager, commandDispatcher, history);
             listener.start();
             heartbeatService.start();
 
@@ -33,6 +36,11 @@ public class ServerMain {
                 listener.stop();
                 heartbeatService.stop();
                 auditLogger.shutdown();
+                try {
+                    history.close();
+                } catch (java.sql.SQLException e) {
+                    log.warn("History shutdown failed", e);
+                }
             }));
         } catch (Exception e) {
             log.error("Fatal error starting SRAP Server", e);

@@ -38,6 +38,7 @@ public class AppLauncher extends Application {
     private ScreenStreamView screenStreamView;
     private TerminalView terminalView;
     private AuditLogView auditLogView;
+    private HistoryView historyView;
 
     private StackPane contentArea;
 
@@ -74,6 +75,7 @@ public class AppLauncher extends Application {
         screenStreamView = new ScreenStreamView(this::startScreenStream, this::stopScreenStream);
         terminalView = new TerminalView(this::handleTerminalCommand);
         auditLogView = new AuditLogView();
+        historyView = new HistoryView();
 
         // 3. Sidebar Navigation
         sidebarView = new SidebarView(this::switchTab);
@@ -87,7 +89,7 @@ public class AppLauncher extends Application {
                 fileExplorerView,
                 screenStreamView,
                 terminalView,
-                auditLogView
+                auditLogView, historyView
         );
 
         root.setCenter(contentArea);
@@ -113,6 +115,8 @@ public class AppLauncher extends Application {
         screenStreamView.setVisible(key.equals("SCREEN"));
         terminalView.setVisible(key.equals("TERMINAL"));
         auditLogView.setVisible(key.equals("AUDIT"));
+        historyView.setVisible(key.equals("HISTORY"));
+        if (historyView.isVisible()) historyView.refresh();
         contentArea.getChildren().forEach(view -> view.setManaged(view.isVisible()));
 
         if (consoleOut != null && (key.equals("DASHBOARD") || key.equals("CLIENTS"))) {
