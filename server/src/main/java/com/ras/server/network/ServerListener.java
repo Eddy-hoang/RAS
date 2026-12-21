@@ -74,8 +74,11 @@ public class ServerListener {
                             FrameCodec.writeFrame(socket.getOutputStream(), new Frame(FrameType.DATA,
                                     CommandType.HISTORY_RESPONSE, JsonCodec.toJsonBytes(history.find(query))));
                         } catch (java.sql.SQLException e) {
+                            log.warn("History query failed: SQL state {}", e.getSQLState());
                             FrameCodec.writeFrame(socket.getOutputStream(), new Frame(FrameType.CONTROL,
-                                    CommandType.ERROR_RESPONSE, new byte[0]));
+                                    CommandType.ERROR_RESPONSE, (e.getSQLState() == null
+                                            ? "History storage is disabled. Start server with start-server.cmd."
+                                            : "History database query failed. Check server logs.").getBytes(StandardCharsets.UTF_8)));
                         }
                     }
                 }

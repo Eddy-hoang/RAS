@@ -30,6 +30,7 @@ public class ScreenStreamView extends VBox {
     private boolean canvasInitialized = false;
 
     private final ComboBox<String> clientComboBox = new ComboBox<>();
+    private final Label streamStatus = new Label("Select an agent and start stream.");
     private final Consumer<String> onStart;
     private final Consumer<String> onStop;
 
@@ -62,20 +63,9 @@ public class ScreenStreamView extends VBox {
 
         Button stopBtn = new Button("Stop Stream");
 
-        Label bandwidthBadge = new Label("DELTA TILE STREAM (64x64)  •  BANDWIDTH OPTIMIZED: ~89.4%");
-        bandwidthBadge.setStyle("""
-            -fx-background-color: rgba(16, 185, 129, 0.1);
-            -fx-border-color: rgba(16, 185, 129, 0.3);
-            -fx-border-radius: 12px;
-            -fx-background-radius: 12px;
-            -fx-padding: 4px 12px;
-            -fx-text-fill: #10b981;
-            -fx-font-weight: 600;
-            -fx-font-family: 'JetBrains Mono', monospace;
-            -fx-font-size: 11px;
-            """);
-
-        controls.getChildren().addAll(selectLabel, clientComboBox, startBtn, stopBtn, bandwidthBadge);
+        streamStatus.getStyleClass().add("page-description");
+        streamStatus.setWrapText(true);
+        controls.getChildren().addAll(selectLabel, clientComboBox, startBtn, stopBtn);
 
         gc = screenCanvas.getGraphicsContext2D();
         clearCanvas();
@@ -102,7 +92,11 @@ public class ScreenStreamView extends VBox {
             if (this.onStop != null) this.onStop.accept(selectedClient);
         });
 
-        getChildren().addAll(controls, scrollPane);
+        getChildren().addAll(controls, streamStatus, scrollPane);
+    }
+
+    public void showStatus(String message) {
+        streamStatus.setText(message);
     }
 
     public void updateClientList(List<String> clientIds) {

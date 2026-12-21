@@ -1,6 +1,7 @@
 package com.ras.console.ui;
 
 import javafx.application.Platform;
+import com.ras.common.dto.History;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.WritableImage;
@@ -15,8 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -139,30 +142,147 @@ class WorkspaceViewTest {
     }
 
     @Test
-    void historyShowsSelectedRecordAndClearsPreviousResults() throws Exception {
+    @SuppressWarnings("unchecked")
+    void applicationHistoryGroupsReportsAndFiltersByExactMachineAndAppSubstring() throws Exception {
         onFxThread(() -> {
             HistoryView history = new HistoryView();
             SidebarView sidebar = new SidebarView(key -> {});
             sidebar.setActiveNav("HISTORY");
-            BorderPane root = new BorderPane(history, new HeaderView(() -> {}), null, null, sidebar);
-            Scene scene = new Scene(root, 1200, 750);
-            CyberpunkTheme.applyTheme(scene);
-            history.showEvents(new com.ras.common.dto.History.Event[] {
-                new com.ras.common.dto.History.Event(3, 1788477000000L, "lab-01", "Application", "idea64.exe", "Shared", 120000),
-                new com.ras.common.dto.History.Event(2, 1788476900000L, "lab-01", "Console", "PROCESS_LIST_REQUEST", "Forwarded", 4),
-                new com.ras.common.dto.History.Event(1, 1788476800000L, "lab-01", "Connection", "Connected", "192.0.2.10", 0)
-            }, true);
+            HeaderView header = new HeaderView(() -> {});
+            header.updateServerStatus(true, "localhost:8090");
+            header.updateActiveClientsCount(1);
+            BorderPane root = new BorderPane(history, header, null, null, sidebar);
+            CyberpunkTheme.applyTheme(new Scene(root, 1200, 750));
+            var now = java.time.ZonedDateTime.of(2026, 12, 21, 21, 30, 0, 0, java.time.ZoneId.systemDefault());
+            long time = now.toInstant().toEpochMilli();
+            history.update(List.of(new History.Event(1, time, "lab-02", "Connection", "Disconnected", "", 0)),
+                    List.of(report(2, time - 3600000, "lab-01", "idea64.exe"),
+                            report(3, time, "lab-01", "idea64.exe"),
+                            report(4, time - 2000, "lab-010", "other.exe"),
+                            report(5, time - 86400000, "lab-01", "chrome.exe"),
+                            report(6, time - 172800000, "lab-01", "notepad.exe"),
+                            report(7, time - 2592000001L, "lab-01", "expired.exe")), now.toInstant());
             root.applyCss();
             root.layout();
-            Label detail = (Label) history.lookup(".history-detail");
-            assertTrue(detail.getText().contains("idea64.exe"));
+            var agents = (ListView<String>) history.lookup("#history-agents");
+            var timeline = (ListView<HistoryView.Row>) history.lookup("#application-timeline");
+            assertEquals(List.of("lab-01", "lab-010", "lab-02"), agents.getItems());
+            var rows = timeline.getItems();
+            assertEquals(7, rows.size());
+            assertTrue(rows.get(0).date().startsWith("Hôm nay"));
+            assertEquals("21:30:00", rows.get(1).time());
+            assertEquals("20:30:00", rows.get(2).time());
+            assertTrue(rows.get(3).date().startsWith("Hôm qua"));
+            assertEquals("19/12/2026", rows.get(5).date());
             snapshot(root, "history");
             root.resize(850, 600);
             root.layout();
             snapshot(root, "history-compact");
-            history.showEvents(new com.ras.common.dto.History.Event[0], true);
-            assertFalse(detail.getText().contains("idea64.exe"));
+            TextField search = (TextField) history.lookup("#history-search");
+            search.setText(" IDEA ");
+            assertEquals(3, rows.size());
+            search.setText("other");
+            assertTrue(rows.isEmpty());
+            history.selectApplications("lab-010");
+            assertEquals("other.exe", rows.getLast().app());
+            agents.getSelectionModel().select("lab-02");
+            assertTrue(rows.isEmpty());
+            assertTrue(((Label) timeline.getPlaceholder()).getText().contains("lab-02"));
         });
+    }
+
+    private static History.Event report(long id, long time, String agent, String app) {
+        return new History.Event(id, time, agent, "Application", app, "Shared", 1000);
+    }
+
+    @Test
+    void agentAndActivityLinksSelectMachineAndKeepSessionLogsSeparate() throws Exception {
+        var query = new History.Query("", "All", 0, HistoryClient.END, Long.MAX_VALUE);
+        var events = AuditLogView.activityPage(query, q -> new History.Event[]{
+                report(3, 1000, "lab-01", "app.exe"),
+                new History.Event(2, 1000, "ALL", "Console", "CLIENT_LIST_REQUEST", "SUCCESS", 2),
+                new History.Event(1, 500, "lab-01", "Connection", "Connected", "192.0.2.1", 0)
+        });
+        assertEquals(2, events.length);
+        onFxThread(() -> {
+            var history = new HistoryView();
+            var machines = (ListView<?>) history.lookup("#history-agents");
+            var agents = new ClientManagerView(() -> {}, history::selectApplications);
+            var root = new BorderPane(agents);
+            CyberpunkTheme.applyTheme(new Scene(root, 980, 600));
+            agents.updateClients(List.of(Map.of("clientId", "lab-02", "state", "ACTIVE")));
+            root.applyCss();
+            root.layout();
+            ((Hyperlink) agents.lookup(".agent-link")).fire();
+            assertEquals("lab-02", machines.getSelectionModel().getSelectedItem());
+            var activity = new AuditLogView(history::selectApplications);
+            root.setCenter(activity);
+            activity.showEvents(events, true);
+            root.applyCss();
+            root.layout();
+            assertEquals(1, activity.lookupAll(".agent-link").size());
+            ((Hyperlink) activity.lookup(".agent-link")).fire();
+            assertEquals("lab-01", machines.getSelectionModel().getSelectedItem());
+            activity.appendLog("Local message");
+            ((ToggleButton) activity.lookup(".toggle-button")).fire();
+            var session = (TextArea) activity.lookup(".text-area");
+            assertTrue(session.isVisible());
+            assertTrue(session.getText().contains("Local message"));
+        });
+    }
+
+    @Test
+    void visibleHistoryPollsWithoutLosingSearchOrDuplicatingOlderReports() throws Exception {
+        var updated = new CountDownLatch(1);
+        var polls = new AtomicInteger();
+        var view = new AtomicReference<HistoryView>();
+        long now = System.currentTimeMillis();
+        onFxThread(() -> {
+            var history = new HistoryView(query -> {
+                if (query.category().equals("Connection")) return new History.Event[0];
+                var old = report(1, now, "lab-01", "idea.exe");
+                if (polls.incrementAndGet() == 1) return new History.Event[]{old};
+                return new History.Event[]{report(3, now + 2, "lab-01", "other.exe"),
+                        report(2, now + 1, "lab-01", "idea64.exe"), old};
+            });
+            view.set(history);
+            history.setVisible(false);
+            new Scene(history, 850, 600);
+            history.selectApplications("lab-01");
+            ((TextField) history.lookup("#history-search")).setText("idea");
+            var timeline = (ListView<?>) history.lookup("#application-timeline");
+            timeline.getItems().addListener((javafx.beans.InvalidationListener) change -> {
+                if (timeline.getItems().size() == 3) updated.countDown();
+            });
+            history.setVisible(true);
+        });
+        try {
+            assertTrue(updated.await(10, TimeUnit.SECONDS));
+            onFxThread(() -> {
+                var history = view.get();
+                var rows = ((ListView<?>) history.lookup("#application-timeline")).getItems();
+                assertEquals("idea64.exe", ((HistoryView.Row) rows.get(1)).app());
+                assertEquals("idea.exe", ((HistoryView.Row) rows.get(2)).app());
+                assertEquals("idea", ((TextField) history.lookup("#history-search")).getText());
+            });
+        } finally {
+            onFxThread(() -> view.get().setVisible(false));
+        }
+    }
+
+    @Test
+    void pagesUntilPreviousPollAndRejectsRepeatedCursors() throws Exception {
+        var first = java.util.stream.LongStream.range(0, 101)
+                .mapToObj(i -> report(103 - i, 1000, "lab", "app.exe")).toArray(History.Event[]::new);
+        HistoryClient.Reader reader = query -> {
+            assertEquals("Application", query.category());
+            if (query.beforeId() == Long.MAX_VALUE) return first;
+            assertEquals(3, query.beforeId());
+            return new History.Event[]{report(2, 1000, "lab", "app.exe"), report(1, 1000, "lab", "app.exe")};
+        };
+        assertEquals(103, HistoryClient.since(reader, "Application", 0, 0).size());
+        assertEquals(2, HistoryClient.since(reader, "Application", 0, 101).size());
+        assertThrows(java.io.IOException.class, () -> HistoryClient.since(q -> first, "Application", 0, 0));
     }
 
     private void snapshot(BorderPane root, String name) {

@@ -44,8 +44,10 @@ public class FrameCodec {
      */
     public static void writeFrame(OutputStream out, Frame frame) throws IOException {
         byte[] bytes = encode(frame);
-        out.write(bytes);
-        out.flush();
+        synchronized (out) {
+            out.write(bytes);
+            out.flush();
+        }
     }
 
     /**

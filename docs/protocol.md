@@ -35,6 +35,14 @@ CREATE DATABASE ras OWNER ras;
 Start the packaged server in PowerShell. The server applies the idempotent history.sql on startup.
 Only the server needs database credentials. Without RAS_DB_URL the file audit remains available and History is disabled.
 
+On the configured Windows development machine, run `start-server.cmd` (double-click or run from a terminal). It loads the local Windows-encrypted credential through `start-server.ps1`. Stop any existing server first to free port 8090. A successful startup logs `PostgreSQL history storage ready`.
+
+To inspect stored events in pgAdmin, open PostgreSQL 18 > Databases > ras > Schemas > public > Tables > ras_history, or open Query Tool on the ras database and run:
+
+```sql
+SELECT * FROM public.ras_history ORDER BY id DESC LIMIT 100;
+```
+
 ```powershell
 $env:RAS_DB_URL = 'jdbc:postgresql://127.0.0.1:5432/ras'
 $env:RAS_DB_USER = 'ras'
@@ -47,9 +55,15 @@ Deploy server first, then console and agent. Older peers can continue using exis
 The new history messages use JSON over the existing TCP framing.
 
 - HISTORY_REQUEST (0x0601) opens a separate loopback connection with one CONTROL frame. The query carries client (literal substring), category (All, Connection, Application or Console), from (inclusive), until (exclusive) in epoch milliseconds and beforeId (exclusive).
-- HISTORY_RESPONSE (0x0602) returns up to 101 events by descending insertion ID. The console displays 100 and uses the last displayed ID as the next cursor. ERROR_RESPONSE indicates unavailable storage. Any local process can query this endpoint.
+- HISTORY_RESPONSE (0x0602) returns up to 101 events by descending insertion ID. History follows the exclusive cursor through all pages, then checks for new IDs every five seconds while visible. Activity log displays Connection and Console events in pages of 100. ERROR_RESPONSE indicates unavailable storage. Any local process can query this endpoint.
 - APPLICATION_USAGE (0x0603) is a DATA frame from a connected agent with app (executable basename) and durationMs. Choose the running process locally and press Start timer. Stop and share or process exit sends one report. Closing the window cancels. Duration measures elapsed runtime of the selected process. The date filter uses the time the server received the report.
 - Connection rows record observed connect and disconnect events. Console rows describe routing outcomes. Forwarded indicates successful dispatch. Agent names are self-reported. Abrupt server termination can leave a connection without a disconnect event. Failed database writes are logged and skipped.
 
-To disable persistence, unset RAS_DB_URL and restart the server. Existing rows stay in ras_history.
+On Windows, the local user can also choose **Share all app history for this session**. The agent takes a baseline of visible, titled desktop windows and checks once per second for newly visible app processes. It sends one APPLICATION_USAGE per newly observed process with the executable basename and durationMs set to 0 (runtime unmeasured). Existing windows, short-lived apps between samples and additional windows of an already visible process may produce no report. A process that hides all its windows and reappears can produce another report. Stop sharing, closing the sharing window or disconnecting ends the session. Reconnecting requires a new opt-in.
+
+History lists agents from stored connections and application reports, including offline machines. Each shared report appears separately at server receipt time, grouped by the console's local date. The search matches application names in the selected agent's reports.
+
+The server excludes Application reports older than 720 hours and permanently deletes expired reports at startup and hourly while running. Connection and Console rows retain their original lifetime. Back up older reports before starting the updated server if needed. The wire format is compatible with existing agents. Restart the updated server to enable cleanup.
+
+To disable persistence and cleanup, unset RAS_DB_URL and restart the server.
 For integration tests use a separate RAS_TEST_DB_URL with the same credential variables and run mvn -pl server -am test.

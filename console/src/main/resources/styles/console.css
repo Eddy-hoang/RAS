@@ -274,3 +274,48 @@
 .history .table-row-cell:selected { -fx-background-color: ras-color-selection; }
 .history .column-header { -fx-font-family: "Segoe UI"; -fx-padding: 10 5; }
 .history-detail { -fx-font-size: 14px; -fx-text-fill: ras-color-accent-light; }
+.agent-table .agent-link {
+    -fx-text-fill: ras-color-accent-light;
+    -fx-underline: true;
+    -fx-padding: 0;
+}
+.agent-table .agent-link:hover { -fx-text-fill: ras-color-text; }
+.history-machines {
+    -fx-padding: 10 14 0 0;
+    -fx-border-color: transparent ras-color-border transparent transparent;
+}
+.history-machines .section-label { -fx-padding: 0 0 5 10; }
+#history-agents, #application-timeline {
+    -fx-background-color: transparent;
+    -fx-control-inner-background: ras-color-canvas;
+    -fx-padding: 0;
+}
+#history-agents .list-cell, #application-timeline .list-cell {
+    -fx-background-color: ras-color-canvas;
+    -fx-text-fill: ras-color-text-content;
+    -fx-padding: 10 12;
+    -fx-font-size: 14px;
+}
+#history-agents .list-cell:filled:hover, #application-timeline .list-cell:filled:hover {
+    -fx-background-color: ras-color-surface;
+}
+#history-agents .list-cell:filled:selected, #application-timeline .list-cell:filled:selected {
+    -fx-background-color: ras-color-selection;
+    -fx-background-radius: 6;
+    -fx-text-fill: ras-color-accent-light;
+}
+#history-agents .list-cell:filled:selected { -fx-font-weight: bold; }
+#application-timeline .list-cell.report-day {
+    -fx-padding: 18 12 8 12;
+    -fx-text-fill: ras-color-accent-light;
+    -fx-border-color: transparent transparent ras-color-border transparent;
+    -fx-font-weight: bold;
+}
+.report-time { -fx-font-family: "Consolas"; -fx-text-fill: ras-color-text-secondary; }
+.report-app { -fx-font-size: 14px; }
+.history .toggle-button {
+    -fx-background-color: ras-color-surface;
+    -fx-text-fill: ras-color-text;
+    -fx-padding: 9 14;
+}
+.history .toggle-button:selected { -fx-background-color: ras-color-primary; }

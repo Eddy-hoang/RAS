@@ -15,6 +15,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class FrameCodecTest {
 
     @Test
+    void serializesConcurrentFrameWrites() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        var out = new java.io.OutputStream() {
+            @Override
+            public void write(int value) {
+                bytes.write(value);
+                Thread.yield();
+            }
+        };
+        Frame tile = new Frame(FrameType.DATA, CommandType.SCREEN_TILE_DATA, new byte[4096]);
+        Frame ping = new Frame(FrameType.HEARTBEAT, CommandType.HEARTBEAT_PING, new byte[0]);
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = executor.submit(() -> { FrameCodec.writeFrame(out, tile); return null; });
+            var b = executor.submit(() -> { FrameCodec.writeFrame(out, ping); return null; });
+            a.get();
+            b.get();
+        }
+        var input = new ByteArrayInputStream(bytes.toByteArray());
+        assertEquals(java.util.Set.of(tile, ping),
+                java.util.Set.of(FrameCodec.readFrame(input), FrameCodec.readFrame(input)));
+        assertEquals(0, input.available());
+    }
+
+    @Test
     @DisplayName("Encode and decode a normal control frame via InputStream/OutputStream")
     void testEncodeDecodeNormalFrame() throws IOException {
         String json = "{\"version\":1,\"requestId\":\"req-101\",\"type\":\"SYSTEM_INFO_REQUEST\"}";

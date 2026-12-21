@@ -23,7 +23,7 @@ public class ScreenCaptureService {
     private final Map<String, String> prevTileHashes = new HashMap<>();
     private final Dimension screenSize;
     private final Rectangle screenRect;
-    private boolean streaming = false;
+    private volatile boolean streaming = false;
 
     public ScreenCaptureService() throws AWTException {
         this.robot = new Robot();

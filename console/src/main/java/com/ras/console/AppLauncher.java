@@ -42,8 +42,9 @@ public class AppLauncher extends Application {
 
     private StackPane contentArea;
 
-    private Socket consoleSocket;
-    private InputStream consoleIn;
+    private volatile Socket consoleSocket;
+    private final Object rpcLock = new Object();
+    private final AtomicBoolean connecting = new AtomicBoolean();
     private volatile OutputStream consoleOut;
     private final BlockingQueue<Frame> rpcResponseQueue = new LinkedBlockingQueue<>();
     private final AtomicBoolean fetchingClients = new AtomicBoolean();
@@ -69,12 +70,12 @@ public class AppLauncher extends Application {
 
         // 2. Workspace Views (instantiated before sidebar navigation callback)
         dashboardView = new DashboardView(key -> sidebarView.setActiveNav(key));
-        clientManagerView = new ClientManagerView(this::fetchOnlineClients);
+        clientManagerView = new ClientManagerView(this::fetchOnlineClients, this::openApplications);
         processManagerView = new ProcessManagerView(this::fetchProcesses, this::killProcess);
         fileExplorerView = new FileExplorerView(this::fetchFiles);
         screenStreamView = new ScreenStreamView(this::startScreenStream, this::stopScreenStream);
         terminalView = new TerminalView(this::handleTerminalCommand);
-        auditLogView = new AuditLogView();
+        auditLogView = new AuditLogView(this::openApplications);
         historyView = new HistoryView();
 
         // 3. Sidebar Navigation
@@ -106,6 +107,11 @@ public class AppLauncher extends Application {
         connectToServer();
     }
 
+    private void openApplications(String agent) {
+        historyView.selectApplications(agent);
+        sidebarView.setActiveNav("HISTORY");
+    }
+
     private void switchTab(String key) {
         if (dashboardView == null) return;
         dashboardView.setVisible(key.equals("DASHBOARD"));
@@ -116,7 +122,7 @@ public class AppLauncher extends Application {
         terminalView.setVisible(key.equals("TERMINAL"));
         auditLogView.setVisible(key.equals("AUDIT"));
         historyView.setVisible(key.equals("HISTORY"));
-        if (historyView.isVisible()) historyView.refresh();
+        if (auditLogView.isVisible()) auditLogView.refresh();
         contentArea.getChildren().forEach(view -> view.setManaged(view.isVisible()));
 
         if (consoleOut != null && (key.equals("DASHBOARD") || key.equals("CLIENTS"))) {
@@ -125,56 +131,63 @@ public class AppLauncher extends Application {
     }
 
     private synchronized void sendFrame(Frame frame) throws Exception {
-        if (consoleOut != null) {
-            FrameCodec.writeFrame(consoleOut, frame);
-        }
+        if (consoleOut == null) throw new java.io.IOException("Server disconnected");
+        FrameCodec.writeFrame(consoleOut, frame);
     }
 
     private void connectToServer() {
-        new Thread(() -> {
+        if (!connecting.compareAndSet(false, true)) return;
+        Thread.startVirtualThread(() -> {
             try {
-                consoleSocket = new Socket("localhost", 8090);
-                consoleIn = consoleSocket.getInputStream();
-                consoleOut = consoleSocket.getOutputStream();
-
-                // Send Handshake
-                Frame hello = new Frame(FrameType.CONTROL, CommandType.SESSION_HELLO, "ADMIN-CONSOLE".getBytes());
-                sendFrame(hello);
-
-                Platform.runLater(() -> {
-                    headerView.updateServerStatus(true, "127.0.0.1:8090");
-                    dashboardView.updateServerStatus(true);
-                    appendAudit("Connected to RAS Server at localhost:8090");
-                });
-
-                // Start continuous socket reader thread
-                startSocketReader();
-
-                // Fetch initial client list
+                synchronized (rpcLock) {
+                    if (consoleOut != null) return;
+                    Socket socket = new Socket();
+                    try {
+                        socket.connect(new java.net.InetSocketAddress("localhost", 8090), 3000);
+                        OutputStream out = socket.getOutputStream();
+                        FrameCodec.writeFrame(out, new Frame(FrameType.CONTROL,
+                                CommandType.SESSION_HELLO, "ADMIN-CONSOLE".getBytes(StandardCharsets.UTF_8)));
+                        rpcResponseQueue.clear();
+                        consoleSocket = socket;
+                        consoleOut = out;
+                        Platform.runLater(() -> {
+                            headerView.updateServerStatus(true, "127.0.0.1:8090");
+                            dashboardView.updateServerStatus(true);
+                            appendAudit("Connected to RAS Server at localhost:8090");
+                        });
+                        startSocketReader(socket);
+                    } catch (Exception e) {
+                        socket.close();
+                        throw e;
+                    }
+                }
                 fetchOnlineClients();
             } catch (Exception e) {
                 Platform.runLater(() -> {
                     headerView.updateServerStatus(false, null);
                     dashboardView.updateServerStatus(false);
-                    clientManagerView.showError("Cannot connect to localhost:8090. Start the server and reopen the console.");
+                    clientManagerView.showError("Cannot connect to localhost:8090. Start server and refresh agents.");
                     appendAudit("Failed to connect to Server: " + e.getMessage());
                 });
+            } finally {
+                connecting.set(false);
             }
-        }).start();
+        });
     }
 
-    private void startSocketReader() {
-        new Thread(() -> {
-            try {
-                while (consoleSocket != null && !consoleSocket.isClosed()) {
-                    Frame frame = FrameCodec.readFrame(consoleIn);
+    private void startSocketReader(Socket socket) {
+        Thread.startVirtualThread(() -> {
+            try (socket) {
+                InputStream in = socket.getInputStream();
+                OutputStream out = socket.getOutputStream();
+                while (!socket.isClosed()) {
+                    Frame frame = FrameCodec.readFrame(in);
                     if (frame.getFrameType() == FrameType.HEARTBEAT) {
-                        if (frame.getCommandType() == CommandType.HEARTBEAT_PING && consoleOut != null) {
-                            sendFrame(new Frame(FrameType.HEARTBEAT, CommandType.HEARTBEAT_PONG, new byte[0]));
+                        if (frame.getCommandType() == CommandType.HEARTBEAT_PING) {
+                            FrameCodec.writeFrame(out, new Frame(FrameType.HEARTBEAT, CommandType.HEARTBEAT_PONG, new byte[0]));
                         }
                         continue;
                     }
-
                     if (frame.getCommandType() == CommandType.SCREEN_TILE_DATA) {
                         handleScreenTileFrame(frame);
                     } else {
@@ -182,25 +195,56 @@ public class AppLauncher extends Application {
                     }
                 }
             } catch (Exception e) {
-                consoleOut = null;
-                Platform.runLater(() -> {
-                    headerView.updateServerStatus(false, null);
-                    headerView.setLoading(false);
-                    dashboardView.updateServerStatus(false);
-                    clientManagerView.showError("Server disconnected. Reopen the console after restoring the server.");
-                    appendAudit("Socket reader terminated: " + e.getMessage());
-                });
+                Platform.runLater(() -> appendAudit("Socket reader terminated: " + e.getMessage()));
+            } finally {
+                synchronized (rpcLock) {
+                    if (consoleSocket == socket) {
+                        consoleOut = null;
+                        rpcResponseQueue.clear();
+                        Platform.runLater(() -> {
+                            headerView.updateServerStatus(false, null);
+                            headerView.setLoading(false);
+                            dashboardView.updateServerStatus(false);
+                            screenStreamView.showStatus("Disconnected. Refresh agents to reconnect.");
+                            clientManagerView.showError("Server disconnected. Refresh agents to reconnect.");
+                        });
+                    }
+                }
             }
-        }, "ConsoleSocketReader").start();
+        });
     }
 
-    private Frame readNextResponseFrame() throws Exception {
-        return rpcResponseQueue.take();
+    private Frame request(Frame frame) throws Exception {
+        synchronized (rpcLock) {
+            Socket socket = consoleSocket;
+            if (socket == null || socket.isClosed()) throw new java.io.IOException("Server disconnected");
+            try {
+                sendFrame(frame);
+                Frame response = rpcResponseQueue.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+                if (response == null) throw new java.util.concurrent.TimeoutException("Server response timed out");
+                CommandType expected = switch (frame.getCommandType()) {
+                    case SYSTEM_INFO_REQUEST -> CommandType.SYSTEM_INFO_RESPONSE;
+                    case PROCESS_LIST_REQUEST -> CommandType.PROCESS_LIST_RESPONSE;
+                    case PROCESS_KILL_REQUEST -> CommandType.PROCESS_KILL_RESPONSE;
+                    case FILE_LIST_REQUEST -> CommandType.FILE_LIST_RESPONSE;
+                    default -> CommandType.GENERIC_RESPONSE;
+                };
+                if (response.getCommandType() != expected && response.getCommandType() != CommandType.ERROR_RESPONSE) {
+                    throw new java.io.IOException("Unexpected server response: " + response.getCommandType());
+                }
+                return response;
+            } catch (Exception e) {
+                socket.close();
+                consoleOut = null;
+                rpcResponseQueue.clear();
+                throw e;
+            }
+        }
     }
 
     private void fetchOnlineClients() {
         if (consoleOut == null) {
-            Platform.runLater(() -> clientManagerView.showError("Server unavailable. Start the server and reopen the console."));
+            connectToServer();
             return;
         }
         if (!fetchingClients.compareAndSet(false, true)) return;
@@ -211,14 +255,7 @@ public class AppLauncher extends Application {
         new Thread(() -> {
             try {
                 Frame req = new Frame(FrameType.CONTROL, CommandType.SYSTEM_INFO_REQUEST, new byte[0]);
-                sendFrame(req);
-                Frame res = rpcResponseQueue.poll(10, java.util.concurrent.TimeUnit.SECONDS);
-                if (res == null) {
-                    // Responses have no request ID: disconnect rather than reuse a late response on retry.
-                    consoleOut = null;
-                    consoleSocket.close();
-                    throw new java.util.concurrent.TimeoutException("Agent list request timed out.");
-                }
+                Frame res = request(req);
                 if (res.getCommandType() != CommandType.SYSTEM_INFO_RESPONSE || res.getPayloadLength() == 0) {
                     throw new IllegalStateException("Server did not return an agent list.");
                 }
@@ -242,7 +279,7 @@ public class AppLauncher extends Application {
             } catch (Exception e) {
                 Platform.runLater(() -> {
                     clientManagerView.showError(consoleOut == null
-                            ? "Server unavailable. Restore the server and reopen the console."
+                            ? "Server unavailable. Restore the server and refresh agents."
                             : "Could not refresh agents. Try again.");
                     dashboardView.showRefreshError();
                     appendAudit("Error fetching clients: " + e.getMessage());
@@ -265,8 +302,7 @@ public class AppLauncher extends Application {
                         ? JsonCodec.toJsonBytes(Map.of("clientId", targetClientId))
                         : new byte[0];
                 Frame req = new Frame(FrameType.CONTROL, CommandType.PROCESS_LIST_REQUEST, payload);
-                sendFrame(req);
-                Frame res = readNextResponseFrame();
+                Frame res = request(req);
 
                 if (res.getCommandType() == CommandType.ERROR_RESPONSE) {
                     String payloadStr = new String(res.getPayload(), StandardCharsets.UTF_8);
@@ -301,8 +337,7 @@ public class AppLauncher extends Application {
                 }
                 byte[] payload = JsonCodec.toJsonBytes(map);
                 Frame req = new Frame(FrameType.CONTROL, CommandType.PROCESS_KILL_REQUEST, payload);
-                sendFrame(req);
-                Frame res = readNextResponseFrame();
+                Frame res = request(req);
                 Platform.runLater(() -> {
                     appendAudit("Terminated process PID " + pid + " on [" + (targetClientId != null ? targetClientId : "DEFAULT") + "]. Result: " + new String(res.getPayload(), StandardCharsets.UTF_8));
                     fetchProcesses(targetClientId);
@@ -324,8 +359,7 @@ public class AppLauncher extends Application {
                 }
                 byte[] payload = JsonCodec.toJsonBytes(map);
                 Frame req = new Frame(FrameType.CONTROL, CommandType.FILE_LIST_REQUEST, payload);
-                sendFrame(req);
-                Frame res = readNextResponseFrame();
+                Frame res = request(req);
 
                 if (res.getPayloadLength() > 0) {
                     List<FileItemDTO> list = JsonCodec.getMapper().readValue(
@@ -344,32 +378,32 @@ public class AppLauncher extends Application {
     }
 
     private void startScreenStream(String targetClientId) {
-        if (consoleOut == null) return;
+        if (consoleOut == null) { screenStreamView.showStatus("Disconnected. Refresh agents to reconnect."); return; }
         new Thread(() -> {
             try {
                 byte[] payload = (targetClientId != null && !targetClientId.isEmpty())
                         ? JsonCodec.toJsonBytes(Map.of("clientId", targetClientId))
                         : new byte[0];
                 Frame req = new Frame(FrameType.CONTROL, CommandType.SCREEN_START_REQUEST, payload);
-                sendFrame(req);
-                Frame res = readNextResponseFrame();
+                Frame res = request(req);
+                Platform.runLater(() -> screenStreamView.showStatus(res.getCommandType() == CommandType.ERROR_RESPONSE ? new String(res.getPayload(), StandardCharsets.UTF_8) : "Waiting for screen frames..."));
                 Platform.runLater(() -> appendAudit("Sent SCREEN_START_REQUEST for Agent [" + (targetClientId != null ? targetClientId : "DEFAULT") + "]. Response: " + new String(res.getPayload(), StandardCharsets.UTF_8)));
             } catch (Exception e) {
-                Platform.runLater(() -> appendAudit("Error starting screen stream: " + e.getMessage()));
+                Platform.runLater(() -> { screenStreamView.showStatus("Start failed: " + e.getMessage()); appendAudit("Error starting screen stream: " + e.getMessage()); });
             }
         }).start();
     }
 
     private void stopScreenStream(String targetClientId) {
-        if (consoleOut == null) return;
+        if (consoleOut == null) { screenStreamView.showStatus("Disconnected. Refresh agents to reconnect."); return; }
         new Thread(() -> {
             try {
                 byte[] payload = (targetClientId != null && !targetClientId.isEmpty())
                         ? JsonCodec.toJsonBytes(Map.of("clientId", targetClientId))
                         : new byte[0];
                 Frame req = new Frame(FrameType.CONTROL, CommandType.SCREEN_STOP_REQUEST, payload);
-                sendFrame(req);
-                Frame res = readNextResponseFrame();
+                Frame res = request(req);
+                Platform.runLater(() -> screenStreamView.showStatus(res.getCommandType() == CommandType.ERROR_RESPONSE ? new String(res.getPayload(), StandardCharsets.UTF_8) : "Stream stopped"));
                 Platform.runLater(() -> appendAudit("Sent SCREEN_STOP_REQUEST for Agent [" + (targetClientId != null ? targetClientId : "DEFAULT") + "]. Response: " + new String(res.getPayload(), StandardCharsets.UTF_8)));
             } catch (Exception e) {
                 Platform.runLater(() -> appendAudit("Error stopping screen stream: " + e.getMessage()));
@@ -383,7 +417,7 @@ public class AppLauncher extends Application {
                     frame.getPayload(),
                     new TypeReference<List<ScreenTileDTO>>() {}
             );
-            Platform.runLater(() -> screenStreamView.handleTileFrame(tiles));
+            Platform.runLater(() -> { screenStreamView.handleTileFrame(tiles); screenStreamView.showStatus("Receiving screen frames"); });
         } catch (Exception e) {
             Platform.runLater(() -> appendAudit("Failed to render screen tiles: " + e.getMessage()));
         }

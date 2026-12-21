@@ -14,6 +14,18 @@ public final class HistoryStore implements AutoCloseable {
     private final String url;
     private Connection connection;
 
+    public synchronized void purgeExpiredApplications() {
+        if (url == null) return;
+        try (var statement = db().createStatement()) {
+            statement.executeUpdate("""
+                    DELETE FROM ras_history WHERE category = 'Application'
+                      AND occurred_at < CURRENT_TIMESTAMP - INTERVAL '720 hours'
+                    """);
+        } catch (SQLException e) {
+            LoggerFactory.getLogger(HistoryStore.class).error("Could not expire app reports, SQL state {}", e.getSQLState());
+        }
+    }
+
     public HistoryStore(String url) throws SQLException, IOException {
         this.url = url;
         if (url != null) {
@@ -61,6 +73,7 @@ public final class HistoryStore implements AutoCloseable {
         try (var select = db().prepareStatement("""
                 SELECT * FROM ras_history
                 WHERE occurred_at >= ? AND occurred_at < ? AND id < ?
+                  AND (category <> 'Application' OR occurred_at >= CURRENT_TIMESTAMP - INTERVAL '720 hours')
                   AND strpos(lower(client_id),lower(?)) > 0 AND (? = 'All' OR category = ?)
                 ORDER BY id DESC LIMIT 101
                 """)) {

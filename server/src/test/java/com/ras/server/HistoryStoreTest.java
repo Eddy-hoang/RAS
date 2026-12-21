@@ -44,6 +44,18 @@ class HistoryStoreTest {
                 listener.stop();
             }
             store.record(100, client, "Console", "TEST", "Forwarded", 1);
+            store.record(100, client, "Application", "expired.exe", "Shared", 1);
+            assertEquals(4, store.find(query).size());
+            store.purgeExpiredApplications();
+            try (var connection = java.sql.DriverManager.getConnection(url, System.getenv().getOrDefault("RAS_DB_USER", "ras"),
+                    System.getenv().getOrDefault("RAS_DB_PASSWORD", ""));
+                 var statement = connection.prepareStatement("SELECT count(*) FROM ras_history WHERE client_id = ?")) {
+                statement.setString(1, client);
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(4, rows.getInt(1));
+                }
+            }
         }
         try (var store = new HistoryStore(url)) {
             assertEquals(4, store.find(query).size());

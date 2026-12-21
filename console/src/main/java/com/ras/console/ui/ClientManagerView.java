@@ -23,6 +23,10 @@ public class ClientManagerView extends VBox {
     private final Label placeholder = new Label("No agent data yet. Refresh after connecting to the server.");
 
     public ClientManagerView(Runnable onRefresh) {
+        this(onRefresh, null);
+    }
+
+    public ClientManagerView(Runnable onRefresh, java.util.function.Consumer<String> openApplications) {
         getStyleClass().add("workspace-page");
         setSpacing(20);
         setMinWidth(0);
@@ -53,6 +57,7 @@ public class ClientManagerView extends VBox {
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         TableColumn<Map<String, Object>, String> id = column("Agent ID", "clientId");
+        if (openApplications != null) id.setCellFactory(col -> new AgentLinkCell<>(openApplications));
         TableColumn<Map<String, Object>, String> ip = column("IP address", "ipAddress");
         TableColumn<Map<String, Object>, String> state = column("Session state", "state");
         state.setCellFactory(col -> new TableCell<>() {

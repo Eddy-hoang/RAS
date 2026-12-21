@@ -16,6 +16,12 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 final class UsageWindow {
+    private static void send(OutputStream out, String name, long elapsed) throws IOException {
+        var usage = new History.Usage(name, elapsed);
+        FrameCodec.writeFrame(out, new Frame(FrameType.DATA,
+                CommandType.APPLICATION_USAGE, JsonCodec.toJsonBytes(usage)));
+    }
+
     private record App(ProcessHandle process, String name) {
         public String toString() {
             return name + "  (" + process.pid() + ")";
@@ -31,6 +37,52 @@ final class UsageWindow {
         JComboBox<App> apps = new JComboBox<>();
         JButton refresh = new JButton("Reload apps");
         JButton toggle = new JButton("Start timer");
+        JButton share = new JButton("Share all app history for this session");
+        String destination = socket.getInetAddress().getHostAddress() + ":" + socket.getPort();
+        JLabel sharingStatus = new JLabel("Share newly opened Windows app names with " + destination);
+        AppSharing[] current = {null};
+        JPanel manual = new JPanel(new BorderLayout(10, 10));
+        manual.add(note, BorderLayout.NORTH);
+        manual.add(apps, BorderLayout.CENTER);
+        manual.add(refresh, BorderLayout.EAST);
+        manual.add(toggle, BorderLayout.SOUTH);
+        Runnable stop = () -> {
+            if (current[0] != null) current[0].stop();
+            current[0] = null;
+            window.setTitle("RAS | Share app runtime");
+            sharingStatus.setText("Sharing off. Share new app names with " + destination);
+            share.setText("Share all app history for this session");
+            manual.setVisible(true);
+        };
+        window.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent event) {
+                stop.run();
+            }
+        });
+        share.addActionListener(e -> {
+            if (current[0] != null) {
+                stop.run();
+                return;
+            }
+            AppSharing session = new AppSharing();
+            current[0] = session;
+            manual.setVisible(false);
+            window.setTitle("RAS | Sharing app history with " + destination);
+            share.setText("Stop sharing");
+            sharingStatus.setText("Preparing app sharing with " + destination);
+            session.start(name -> {
+                synchronized (out) {
+                    if (!session.isStopped() && !socket.isClosed()) send(out, name, 0);
+                }
+            }, () -> {
+                if (current[0] == session) sharingStatus.setText("Sharing new app names with " + destination);
+            }, () -> {
+                if (current[0] != session) return;
+                stop.run();
+                sharingStatus.setText("Sharing failed. Check Windows and the connection to " + destination);
+            });
+        });
         Runnable reload = () -> {
             apps.removeAllItems();
             ProcessHandle.allProcesses()
@@ -52,6 +104,7 @@ final class UsageWindow {
                     return;
                 }
                 start[0] = System.nanoTime();
+                share.setEnabled(false);
                 apps.setEnabled(false);
                 refresh.setEnabled(false);
                 toggle.setText("Stop and share");
@@ -61,10 +114,8 @@ final class UsageWindow {
                 toggle.setEnabled(false);
                 Thread.startVirtualThread(() -> {
                     try {
-                        var usage = new History.Usage(app.name(), elapsed);
                         synchronized (out) {
-                            FrameCodec.writeFrame(out, new Frame(FrameType.DATA,
-                                    CommandType.APPLICATION_USAGE, JsonCodec.toJsonBytes(usage)));
+                            send(out, app.name(), elapsed);
                         }
                         SwingUtilities.invokeLater(() -> note.setText("Sent " + app.name() + " runtime to server."));
                     } catch (IOException error) {
@@ -72,6 +123,7 @@ final class UsageWindow {
                     } finally {
                         SwingUtilities.invokeLater(() -> {
                             apps.setEnabled(true);
+                            share.setEnabled(true);
                             refresh.setEnabled(true);
                             toggle.setText("Start timer");
                             toggle.setEnabled(true);
@@ -83,6 +135,7 @@ final class UsageWindow {
         Timer timer = new Timer(500, e -> {
             if (socket.isClosed() || !window.isDisplayable()) {
                 ((Timer) e.getSource()).stop();
+                stop.run();
                 window.dispose();
             } else if (!apps.isEnabled() && toggle.isEnabled()
                     && !((App) apps.getSelectedItem()).process().isAlive()) {
@@ -90,10 +143,15 @@ final class UsageWindow {
             }
         });
         note.setText("Start to share the app name and runtime on stop or exit with " + socket.getInetAddress().getHostAddress());
-        panel.add(note, BorderLayout.NORTH);
-        panel.add(apps, BorderLayout.CENTER);
-        panel.add(refresh, BorderLayout.EAST);
-        panel.add(toggle, BorderLayout.SOUTH);
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            JPanel automatic = new JPanel(new BorderLayout(8, 8));
+            automatic.add(sharingStatus, BorderLayout.NORTH);
+            automatic.add(share, BorderLayout.CENTER);
+            automatic.add(new JLabel("Server stores names and receipt times for 30 days. Close to stop."), BorderLayout.SOUTH);
+            panel.add(automatic, BorderLayout.NORTH);
+            manual.setBorder(BorderFactory.createTitledBorder("Or share one app's runtime"));
+        }
+        panel.add(manual, BorderLayout.CENTER);
         window.setContentPane(panel);
         window.pack();
         window.setLocationByPlatform(true);
